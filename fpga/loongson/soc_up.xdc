@@ -191,6 +191,28 @@ set_property IOSTANDARD LVCMOS33 [get_ports EJTAG_TMS]
 set_property IOSTANDARD LVCMOS33 [get_ports EJTAG_TDO]
 set_property CLOCK_DEDICATED_ROUTE FALSE [get_nets EJTAG_TCK_IBUF]
 
+#VGA (龙芯实验箱 FPGA-A7-PRJ-UDB)
+set_property PACKAGE_PIN T3 [get_ports {vga_r[0]}]
+set_property PACKAGE_PIN T2 [get_ports {vga_r[1]}]
+set_property PACKAGE_PIN U2 [get_ports {vga_r[2]}]
+set_property PACKAGE_PIN U4 [get_ports {vga_r[3]}]
+set_property PACKAGE_PIN R2 [get_ports {vga_g[0]}]
+set_property PACKAGE_PIN R1 [get_ports {vga_g[1]}]
+set_property PACKAGE_PIN U1 [get_ports {vga_g[2]}]
+set_property PACKAGE_PIN R5 [get_ports {vga_g[3]}]
+set_property PACKAGE_PIN P5 [get_ports {vga_b[0]}]
+set_property PACKAGE_PIN N1 [get_ports {vga_b[1]}]
+set_property PACKAGE_PIN P1 [get_ports {vga_b[2]}]
+set_property PACKAGE_PIN P3 [get_ports {vga_b[3]}]
+set_property PACKAGE_PIN U5 [get_ports vga_hsync]
+set_property PACKAGE_PIN U6 [get_ports vga_vsync]
+
+set_property IOSTANDARD LVCMOS33 [get_ports {vga_r[*]}]
+set_property IOSTANDARD LVCMOS33 [get_ports {vga_g[*]}]
+set_property IOSTANDARD LVCMOS33 [get_ports {vga_b[*]}]
+set_property IOSTANDARD LVCMOS33 [get_ports vga_hsync]
+set_property IOSTANDARD LVCMOS33 [get_ports vga_vsync]
+
 create_clock -period 40.000 -name mrxclk_0 -waveform {0.000 20.000} [get_ports mrxclk_0]
 create_clock -period 40.000 -name mtxclk_0 -waveform {0.000 20.000} [get_ports mtxclk_0]
 
@@ -203,3 +225,23 @@ set_false_path -from [get_clocks clk_out2_clk_pll_33] -to [get_clocks mrxclk_0]
 set_false_path -from [get_clocks clk_out2_clk_pll_33] -to [get_clocks mrxclk_0]
 set_false_path -from [get_clocks clk_out2_clk_pll_33] -to [get_clocks mtxclk_0]
 set_false_path -from [get_clocks clk_out2_clk_pll_33] -to [get_clocks mtxclk_0]
+
+# VGA config register CDC: 33MHz AXI -> 100MHz VGA/DMA (double-flop synchronizer)
+set_false_path -from [get_clocks clk_out2_clk_pll_33] -to [get_clocks clk]
+set_property ASYNC_REG TRUE [get_cells -hier -quiet -filter {NAME =~ *vga_*_sync1_reg[*]}]
+
+# VGA frame_start CDC: 100MHz -> 33MHz (toggle synchronizer)
+set_false_path -from [get_clocks clk] -to [get_clocks clk_out2_clk_pll_33]
+set_property ASYNC_REG TRUE [get_cells -hier -quiet -filter {NAME =~ *frame_start_axi_s1_reg}]
+set_property ASYNC_REG TRUE [get_cells -hier -quiet -filter {NAME =~ *frame_start_axi_s2_reg}]
+set_property ASYNC_REG TRUE [get_cells -hier -quiet -filter {NAME =~ *frame_start_axi_s3_reg}]
+
+# PS/2 keyboard (from 实验箱A7-原理图: FPGA_KCLK=Y2, FPGA_KDAT=AD1)
+set_property PACKAGE_PIN Y2 [get_ports ps2_clk]
+set_property PACKAGE_PIN AD1 [get_ports ps2_data]
+set_property IOSTANDARD LVCMOS33 [get_ports ps2_clk]
+set_property IOSTANDARD LVCMOS33 [get_ports ps2_data]
+# PS/2 is open-drain: clock/data must be pulled up for the keyboard to work
+set_property PULLUP true [get_ports ps2_clk]
+set_property PULLUP true [get_ports ps2_data]
+

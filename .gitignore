@@ -33,3 +33,45 @@ inst_data.bin
 .Xil
 *.a
 convert
+# ===== generated / local (added for GitHub packaging) =====
+*.jou
+*.log
+*.pb
+*.backup.jou
+*.backup.log
+*.wcfg
+*.gtkw
+xsim.dir/
+.Xil/
+tmp/
+vivado*
+xelab*
+xsim*
+xvlog*
+
+# Vivado project generated dirs
+fpga/**/system_run.cache/
+fpga/**/system_run.hw/
+fpga/**/system_run.ip_user_files/
+fpga/**/system_run.runs/
+fpga/**/system_run.srcs/
+fpga/**/synth_1/
+
+# Xilinx IP output products (regenerate from .xci)
+IP/xilinx_ip/**/*.dcp
+IP/xilinx_ip/**/*.xml
+IP/xilinx_ip/**/*.veo
+IP/xilinx_ip/**/*.vho
+IP/xilinx_ip/**/*_sim_netlist.v
+IP/xilinx_ip/**/*_sim_netlist.vhdl
+IP/xilinx_ip/**/*_stub.v
+IP/xilinx_ip/**/*_stub.vhdl
+IP/xilinx_ip/**/*_clocks.xdc
+IP/xilinx_ip/**/*_impl_clocks.xdc
+IP/xilinx_ip/**/*_ooc.xdc
+IP/xilinx_ip/**/*_board.xdc
+IP/xilinx_ip/**/doc/
+IP/xilinx_ip/**/hdl/
+IP/xilinx_ip/**/sim/
+IP/xilinx_ip/**/simulation/
+IP/xilinx_ip/**/synth/

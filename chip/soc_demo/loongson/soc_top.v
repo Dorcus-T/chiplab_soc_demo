@@ -47,6 +47,23 @@ module soc_top(
     output [3 :0] btn_key_col,
     input  [3 :0] btn_key_row,
     input  [1 :0] btn_step,
+    inout         ps2_clk,
+    inout         ps2_data,
+    //------USB3500 UTMI------
+    inout  [7:0] usb_data,
+    input        usb_clk,
+    output       usb_rst_n,
+    output       usb_txvalid,
+    input        usb_txready,
+    input        usb_rxvalid,
+    input        usb_rxactive,
+    input        usb_rxerror,
+    output [1:0] usb_op_mode,
+    output [1:0] usb_xcvrselect,
+    output       usb_termselect,
+    output       usb_dppulldown,
+    output       usb_dmpulldown,
+    input  [1:0] usb_linestate,
 
     //------DDR3 interface------
     inout  [15:0] ddr3_dq,
@@ -111,12 +128,54 @@ module soc_top(
     output        SPI_CLK,
     output        SPI_CS,
     inout         SPI_MISO,
-    inout         SPI_MOSI
+    inout         SPI_MOSI,
+
+    //------vga-------
+    output [3:0]  vga_r,
+    output [3:0]  vga_g,
+    output [3:0]  vga_b,
+    output        vga_hsync,
+    output        vga_vsync
 );
 wire        aclk;
 wire        aresetn;
 wire        cpu_clk;
 wire        uncore_clk;
+
+// VGA pixel enable: 100MHz / 4 = 25MHz pixel rate
+reg  [1:0]  pixel_cnt;
+wire        pixel_en;
+
+// VGA DMA AXI read master
+wire [3:0]  vga_dma_arid;
+wire [31:0] vga_dma_araddr;
+wire [7:0]  vga_dma_arlen;
+wire [2:0]  vga_dma_arsize;
+wire [1:0]  vga_dma_arburst;
+wire [1:0]  vga_dma_arlock;
+wire [3:0]  vga_dma_arcache;
+wire [2:0]  vga_dma_arprot;
+wire        vga_dma_arvalid;
+wire        vga_dma_arready;
+wire [3:0]  vga_dma_rid;
+wire [31:0] vga_dma_rdata;
+wire [1:0]  vga_dma_rresp;
+wire        vga_dma_rlast;
+wire        vga_dma_rvalid;
+wire        vga_dma_rready;
+
+// VGA framebuffer pixel stream
+wire [15:0] vga_fb_data;
+wire        vga_fb_valid;
+wire        vga_fb_rd_en;
+wire        vga_frame_start;
+wire        vga_frame_start_axi;
+
+// frame_start CDC: 100MHz -> 33MHz (vga_regs)
+reg         frame_start_toggle;
+reg         frame_start_axi_s1;
+reg         frame_start_axi_s2;
+reg         frame_start_axi_s3;
 
 wire [`LID         -1 :0] m0_awid;
 wire [`Lawaddr     -1 :0] m0_awaddr;
@@ -302,6 +361,202 @@ wire [`Lrresp      -1 :0] mac_s_rresp;
 wire                      mac_s_rlast;
 wire                      mac_s_rvalid;
 wire                      mac_s_rready;
+
+wire [`LID         -1 :0] vga_s_awid;
+wire [`Lawaddr     -1 :0] vga_s_awaddr;
+wire [`Lawlen      -1 :0] vga_s_awlen;
+wire [`Lawsize     -1 :0] vga_s_awsize;
+wire [`Lawburst    -1 :0] vga_s_awburst;
+wire [`Lawlock     -1 :0] vga_s_awlock;
+wire [`Lawcache    -1 :0] vga_s_awcache;
+wire [`Lawprot     -1 :0] vga_s_awprot;
+wire                      vga_s_awvalid;
+wire                      vga_s_awready;
+wire [`LID         -1 :0] vga_s_wid;
+wire [`Lwdata      -1 :0] vga_s_wdata;
+wire [`Lwstrb      -1 :0] vga_s_wstrb;
+wire                      vga_s_wlast;
+wire                      vga_s_wvalid;
+wire                      vga_s_wready;
+wire [`LID         -1 :0] vga_s_bid;
+wire [`Lbresp      -1 :0] vga_s_bresp;
+wire                      vga_s_bvalid;
+wire                      vga_s_bready;
+wire [`LID         -1 :0] vga_s_arid;
+wire [`Laraddr     -1 :0] vga_s_araddr;
+wire [`Larlen      -1 :0] vga_s_arlen;
+wire [`Larsize     -1 :0] vga_s_arsize;
+wire [`Larburst    -1 :0] vga_s_arburst;
+wire [`Larlock     -1 :0] vga_s_arlock;
+wire [`Larcache    -1 :0] vga_s_arcache;
+wire [`Larprot     -1 :0] vga_s_arprot;
+wire                      vga_s_arvalid;
+wire                      vga_s_arready;
+wire [`LID         -1 :0] vga_s_rid;
+wire [`Lrdata      -1 :0] vga_s_rdata;
+wire [`Lrresp      -1 :0] vga_s_rresp;
+wire                      vga_s_rlast;
+wire                      vga_s_rvalid;
+wire                      vga_s_rready;
+
+wire [`LID         -1 :0] blt_s_awid;
+wire [`Lawaddr     -1 :0] blt_s_awaddr;
+wire [`Lawlen      -1 :0] blt_s_awlen;
+wire [`Lawsize     -1 :0] blt_s_awsize;
+wire [`Lawburst    -1 :0] blt_s_awburst;
+wire [`Lawlock     -1 :0] blt_s_awlock;
+wire [`Lawcache    -1 :0] blt_s_awcache;
+wire [`Lawprot     -1 :0] blt_s_awprot;
+wire                      blt_s_awvalid;
+wire                      blt_s_awready;
+wire [`LID         -1 :0] blt_s_wid;
+wire [`Lwdata      -1 :0] blt_s_wdata;
+wire [`Lwstrb      -1 :0] blt_s_wstrb;
+wire                      blt_s_wlast;
+wire                      blt_s_wvalid;
+wire                      blt_s_wready;
+wire [`LID         -1 :0] blt_s_bid;
+wire [`Lbresp      -1 :0] blt_s_bresp;
+wire                      blt_s_bvalid;
+wire                      blt_s_bready;
+wire [`LID         -1 :0] blt_s_arid;
+wire [`Laraddr     -1 :0] blt_s_araddr;
+wire [`Larlen      -1 :0] blt_s_arlen;
+wire [`Larsize     -1 :0] blt_s_arsize;
+wire [`Larburst    -1 :0] blt_s_arburst;
+wire [`Larlock     -1 :0] blt_s_arlock;
+wire [`Larcache    -1 :0] blt_s_arcache;
+wire [`Larprot     -1 :0] blt_s_arprot;
+wire                      blt_s_arvalid;
+wire                      blt_s_arready;
+wire [`LID         -1 :0] blt_s_rid;
+wire [`Lrdata      -1 :0] blt_s_rdata;
+wire [`Lrresp      -1 :0] blt_s_rresp;
+wire                      blt_s_rlast;
+wire                      blt_s_rvalid;
+wire                      blt_s_rready;
+wire [`LID         -1 :0] usb_s_awid;   
+wire [`Lawaddr     -1 :0] usb_s_awaddr; 
+wire [`Lawlen      -1 :0] usb_s_awlen;  
+wire [`Lawsize     -1 :0] usb_s_awsize; 
+wire [`Lawburst    -1 :0] usb_s_awburst;
+wire [`Lawlock     -1 :0] usb_s_awlock; 
+wire [`Lawcache    -1 :0] usb_s_awcache;
+wire [`Lawprot     -1 :0] usb_s_awprot; 
+wire                      usb_s_awvalid;
+wire                      usb_s_awready;
+wire [`LID         -1 :0] usb_s_wid;    
+wire [`Lwdata      -1 :0] usb_s_wdata;  
+wire [`Lwstrb      -1 :0] usb_s_wstrb;  
+wire                      usb_s_wlast;  
+wire                      usb_s_wvalid; 
+wire                      usb_s_wready; 
+wire [`LID         -1 :0] usb_s_bid;    
+wire [`Lbresp      -1 :0] usb_s_bresp;  
+wire                      usb_s_bvalid; 
+wire                      usb_s_bready; 
+wire [`LID         -1 :0] usb_s_arid;   
+wire [`Laraddr     -1 :0] usb_s_araddr; 
+wire [`Larlen      -1 :0] usb_s_arlen;  
+wire [`Larsize     -1 :0] usb_s_arsize; 
+wire [`Larburst    -1 :0] usb_s_arburst;
+wire [`Larlock     -1 :0] usb_s_arlock; 
+wire [`Larcache    -1 :0] usb_s_arcache;
+wire [`Larprot     -1 :0] usb_s_arprot; 
+wire                      usb_s_arvalid;
+wire                      usb_s_arready;
+wire [`LID         -1 :0] usb_s_rid;    
+wire [`Lrdata      -1 :0] usb_s_rdata;  
+wire [`Lrresp      -1 :0] usb_s_rresp;  
+wire                      usb_s_rlast;  
+wire                      usb_s_rvalid; 
+wire                      usb_s_rready; 
+wire                      usb_intr;     
+wire                      usb_cfg_awvalid;
+wire [31:0]               usb_cfg_awaddr; 
+wire                      usb_cfg_wvalid; 
+wire [`Lwdata      -1 :0] usb_cfg_wdata;  
+wire [`Lwstrb      -1 :0] usb_cfg_wstrb;  
+wire                      usb_cfg_bready; 
+wire                      usb_cfg_arvalid;
+wire [31:0]               usb_cfg_araddr; 
+wire                      usb_cfg_rready; 
+wire                      usb_cfg_awready;
+wire                      usb_cfg_wready; 
+wire                      usb_cfg_bvalid; 
+wire [1:0]                usb_cfg_bresp;  
+wire                      usb_cfg_arready;
+wire                      usb_cfg_rvalid; 
+wire [`Lrdata      -1 :0] usb_cfg_rdata;  
+wire [1:0]                usb_cfg_rresp;  
+
+// USB 60MHz domain reset synchronizer (aresetn is 33MHz domain)
+reg  usb_aresetn_1;
+reg  usb_aresetn_2;
+wire usb_aresetn;
+
+always @(posedge usb_clk) begin
+    usb_aresetn_1 <= aresetn;
+    usb_aresetn_2 <= usb_aresetn_1;
+end
+
+assign usb_aresetn = usb_aresetn_2;
+
+// Blitter AXI master (DDR)
+wire [3:0]  blt_m_awid;
+wire [31:0] blt_m_awaddr;
+wire [7:0]  blt_m_awlen;
+wire [2:0]  blt_m_awsize;
+wire [1:0]  blt_m_awburst;
+wire        blt_m_awlock;
+wire [3:0]  blt_m_awcache;
+wire [2:0]  blt_m_awprot;
+wire        blt_m_awvalid;
+wire        blt_m_awready;
+wire [3:0]  blt_m_wid;
+wire [31:0] blt_m_wdata;
+wire [3:0]  blt_m_wstrb;
+wire        blt_m_wlast;
+wire        blt_m_wvalid;
+wire        blt_m_wready;
+wire [3:0]  blt_m_bid;
+wire [1:0]  blt_m_bresp;
+wire        blt_m_bvalid;
+wire        blt_m_bready;
+wire [3:0]  blt_m_arid;
+wire [31:0] blt_m_araddr;
+wire [7:0]  blt_m_arlen;
+wire [2:0]  blt_m_arsize;
+wire [1:0]  blt_m_arburst;
+wire        blt_m_arlock;
+wire [3:0]  blt_m_arcache;
+wire [2:0]  blt_m_arprot;
+wire        blt_m_arvalid;
+wire        blt_m_arready;
+wire [3:0]  blt_m_rid;
+wire [31:0] blt_m_rdata;
+wire [1:0]  blt_m_rresp;
+wire        blt_m_rlast;
+wire        blt_m_rvalid;
+wire        blt_m_rready;
+wire        blt_irq;
+
+// VGA register outputs (33MHz AXI domain)
+wire [31:0] vga_fb_addr;
+wire [31:0] vga_fb_stride;
+wire [31:0] vga_ctrl_word;
+wire [31:0] vga_status;
+
+// CDC: 33MHz config -> 100MHz VGA/DMA domain (double-flop)
+reg  [31:0] vga_fb_addr_sync1;
+reg  [31:0] vga_fb_addr_sync2;
+reg  [31:0] vga_fb_stride_sync1;
+reg  [31:0] vga_fb_stride_sync2;
+reg  [31:0] vga_ctrl_sync1;
+reg  [31:0] vga_ctrl_sync2;
+wire [31:0] vga_fb_addr_100   = vga_fb_addr_sync2;
+wire [31:0] vga_fb_stride_100 = vga_fb_stride_sync2;
+wire [31:0] vga_ctrl_100      = vga_ctrl_sync2;
 
 wire [`LID         -1 :0] mac_m_awid;
 wire [`Lawaddr     -1 :0] mac_m_awaddr;
@@ -592,9 +847,19 @@ assign     uart0_ri_i  = UART_RI ;
 
 //interrupt
 wire mac_int;
-wire [5:0] int_out;
-wire [5:0] int_n_i;
-assign int_out = {1'b0,dma_int,nand_int,spi_inta_o,uart0_int,mac_int};
+wire [6:0] int_out;
+wire [6:0] int_n_i;
+
+// USB interrupt synchronizer: usb_clk domain -> cpu_clk domain
+reg  usb_intr_sync1;
+reg  usb_intr_sync2;
+wire usb_intr_cpu;
+always @(posedge cpu_clk) begin
+    usb_intr_sync1 <= usb_intr;
+    usb_intr_sync2 <= usb_intr_sync1;
+end
+assign usb_intr_cpu = usb_intr_sync2;
+assign int_out = {usb_intr_cpu, blt_irq, dma_int, nand_int, spi_inta_o, uart0_int, mac_int};
 assign int_n_i = ~int_out;
 
 reg cpu_aresetn_1;
@@ -722,7 +987,7 @@ debug_sram u_debug_sram(
 // cpu
 core_top cpu_mid(
   .aclk             (cpu_clk),
-  .intrpt           ({3'b0, int_out[4:0]}),  //232 only 5bit
+  .intrpt           ({1'b0, int_out[6:0]}),  //232 only 6bit
   //.nmi              (1'b1),
 
   .aresetn          (cpu_aresetn  ),
@@ -1216,7 +1481,369 @@ axi_slave_mux AXI_SLAVE_MUX
 .s4_rvalid         (mac_s_rvalid       ),
 .s4_rready         (mac_s_rready       ),
 
+.s5_awid           (vga_s_awid         ),
+.s5_awaddr         (vga_s_awaddr       ),
+.s5_awlen          (vga_s_awlen        ),
+.s5_awsize         (vga_s_awsize       ),
+.s5_awburst        (vga_s_awburst      ),
+.s5_awlock         (vga_s_awlock       ),
+.s5_awcache        (vga_s_awcache      ),
+.s5_awprot         (vga_s_awprot       ),
+.s5_awvalid        (vga_s_awvalid      ),
+.s5_awready        (vga_s_awready      ),
+.s5_wid            (vga_s_wid          ),
+.s5_wdata          (vga_s_wdata        ),
+.s5_wstrb          (vga_s_wstrb        ),
+.s5_wlast          (vga_s_wlast        ),
+.s5_wvalid         (vga_s_wvalid       ),
+.s5_wready         (vga_s_wready       ),
+.s5_bid            (vga_s_bid          ),
+.s5_bresp          (vga_s_bresp        ),
+.s5_bvalid         (vga_s_bvalid       ),
+.s5_bready         (vga_s_bready       ),
+.s5_arid           (vga_s_arid         ),
+.s5_araddr         (vga_s_araddr       ),
+.s5_arlen          (vga_s_arlen        ),
+.s5_arsize         (vga_s_arsize       ),
+.s5_arburst        (vga_s_arburst      ),
+.s5_arlock         (vga_s_arlock       ),
+.s5_arcache        (vga_s_arcache      ),
+.s5_arprot         (vga_s_arprot       ),
+.s5_arvalid        (vga_s_arvalid      ),
+.s5_arready        (vga_s_arready      ),
+.s5_rid            (vga_s_rid          ),
+.s5_rdata          (vga_s_rdata        ),
+.s5_rresp          (vga_s_rresp        ),
+.s5_rlast          (vga_s_rlast        ),
+.s5_rvalid         (vga_s_rvalid       ),
+.s5_rready         (vga_s_rready       ),
+
+.s6_awid           (blt_s_awid         ),
+.s6_awaddr         (blt_s_awaddr       ),
+.s6_awlen          (blt_s_awlen        ),
+.s6_awsize         (blt_s_awsize       ),
+.s6_awburst        (blt_s_awburst      ),
+.s6_awlock         (blt_s_awlock       ),
+.s6_awcache        (blt_s_awcache      ),
+.s6_awprot         (blt_s_awprot       ),
+.s6_awvalid        (blt_s_awvalid      ),
+.s6_awready        (blt_s_awready      ),
+.s6_wid            (blt_s_wid          ),
+.s6_wdata          (blt_s_wdata        ),
+.s6_wstrb          (blt_s_wstrb        ),
+.s6_wlast          (blt_s_wlast        ),
+.s6_wvalid         (blt_s_wvalid       ),
+.s6_wready         (blt_s_wready       ),
+.s6_bid            (blt_s_bid          ),
+.s6_bresp          (blt_s_bresp        ),
+.s6_bvalid         (blt_s_bvalid       ),
+.s6_bready         (blt_s_bready       ),
+.s6_arid           (blt_s_arid         ),
+.s6_araddr         (blt_s_araddr       ),
+.s6_arlen          (blt_s_arlen        ),
+.s6_arsize         (blt_s_arsize       ),
+.s6_arburst        (blt_s_arburst      ),
+.s6_arlock         (blt_s_arlock       ),
+.s6_arcache        (blt_s_arcache      ),
+.s6_arprot         (blt_s_arprot       ),
+.s6_arvalid        (blt_s_arvalid      ),
+.s6_arready        (blt_s_arready      ),
+.s6_rid            (blt_s_rid          ),
+.s6_rdata          (blt_s_rdata        ),
+.s6_rresp          (blt_s_rresp        ),
+.s6_rlast          (blt_s_rlast        ),
+.s6_rvalid         (blt_s_rvalid       ),
+.s6_rready         (blt_s_rready       ),
+.s7_awid           (usb_s_awid         ),
+.s7_awaddr         (usb_s_awaddr       ),
+.s7_awlen          (usb_s_awlen        ),
+.s7_awsize         (usb_s_awsize       ),
+.s7_awburst        (usb_s_awburst      ),
+.s7_awlock         (usb_s_awlock       ),
+.s7_awcache        (usb_s_awcache      ),
+.s7_awprot         (usb_s_awprot       ),
+.s7_awvalid        (usb_s_awvalid      ),
+.s7_awready        (usb_s_awready      ),
+.s7_wid            (usb_s_wid          ),
+.s7_wdata          (usb_s_wdata        ),
+.s7_wstrb          (usb_s_wstrb        ),
+.s7_wlast          (usb_s_wlast        ),
+.s7_wvalid         (usb_s_wvalid       ),
+.s7_wready         (usb_s_wready       ),
+.s7_bid            (usb_s_bid          ),
+.s7_bresp          (usb_s_bresp        ),
+.s7_bvalid         (usb_s_bvalid       ),
+.s7_bready         (usb_s_bready       ),
+.s7_arid           (usb_s_arid         ),
+.s7_araddr         (usb_s_araddr       ),
+.s7_arlen          (usb_s_arlen        ),
+.s7_arsize         (usb_s_arsize       ),
+.s7_arburst        (usb_s_arburst      ),
+.s7_arlock         (usb_s_arlock       ),
+.s7_arcache        (usb_s_arcache      ),
+.s7_arprot         (usb_s_arprot       ),
+.s7_arvalid        (usb_s_arvalid      ),
+.s7_arready        (usb_s_arready      ),
+.s7_rid            (usb_s_rid          ),
+.s7_rdata          (usb_s_rdata        ),
+.s7_rresp          (usb_s_rresp        ),
+.s7_rlast          (usb_s_rlast        ),
+.s7_rvalid         (usb_s_rvalid       ),
+.s7_rready         (usb_s_rready       ),
+
 .axi_s_aclk        (aclk                )
+);
+
+//VGA Registers
+vga_regs VGA_REGS (
+    .aclk        (aclk             ),
+    .aresetn     (aresetn          ),
+
+    .s_awid      (vga_s_awid       ),
+    .s_awaddr    (vga_s_awaddr     ),
+    .s_awlen     (vga_s_awlen      ),
+    .s_awsize    (vga_s_awsize     ),
+    .s_awburst   (vga_s_awburst    ),
+    .s_awlock    (vga_s_awlock     ),
+    .s_awcache   (vga_s_awcache    ),
+    .s_awprot    (vga_s_awprot     ),
+    .s_awvalid   (vga_s_awvalid    ),
+    .s_awready   (vga_s_awready    ),
+    .s_wid       (vga_s_wid        ),
+    .s_wdata     (vga_s_wdata      ),
+    .s_wstrb     (vga_s_wstrb      ),
+    .s_wlast     (vga_s_wlast      ),
+    .s_wvalid    (vga_s_wvalid     ),
+    .s_wready    (vga_s_wready     ),
+    .s_bid       (vga_s_bid        ),
+    .s_bresp     (vga_s_bresp      ),
+    .s_bvalid    (vga_s_bvalid     ),
+    .s_bready    (vga_s_bready     ),
+    .s_arid      (vga_s_arid       ),
+    .s_araddr    (vga_s_araddr     ),
+    .s_arlen     (vga_s_arlen      ),
+    .s_arsize    (vga_s_arsize     ),
+    .s_arburst   (vga_s_arburst     ),
+    .s_arlock    (vga_s_arlock     ),
+    .s_arcache   (vga_s_arcache    ),
+    .s_arprot    (vga_s_arprot     ),
+    .s_arvalid   (vga_s_arvalid    ),
+    .s_arready   (vga_s_arready    ),
+    .s_rid       (vga_s_rid        ),
+    .s_rdata     (vga_s_rdata      ),
+    .s_rresp     (vga_s_rresp      ),
+    .s_rlast     (vga_s_rlast      ),
+    .s_rvalid    (vga_s_rvalid     ),
+    .s_rready    (vga_s_rready     ),
+
+    .fb_addr     (vga_fb_addr      ),
+    .fb_stride   (vga_fb_stride    ),
+    .ctrl        (vga_ctrl_word    ),
+    .frame_start (vga_frame_start_axi),
+    .status      (vga_status          )
+);
+
+//Blitter
+blitter BLITTER (
+    .aclk        (aclk           ),
+    .aresetn     (aresetn        ),
+
+    .s_awid      (blt_s_awid     ),
+    .s_awaddr    (blt_s_awaddr   ),
+    .s_awlen     (blt_s_awlen    ),
+    .s_awsize    (blt_s_awsize   ),
+    .s_awburst   (blt_s_awburst  ),
+    .s_awlock    (blt_s_awlock   ),
+    .s_awcache   (blt_s_awcache  ),
+    .s_awprot    (blt_s_awprot   ),
+    .s_awvalid   (blt_s_awvalid  ),
+    .s_awready   (blt_s_awready  ),
+    .s_wid       (blt_s_wid      ),
+    .s_wdata     (blt_s_wdata    ),
+    .s_wstrb     (blt_s_wstrb    ),
+    .s_wlast     (blt_s_wlast    ),
+    .s_wvalid    (blt_s_wvalid   ),
+    .s_wready    (blt_s_wready   ),
+    .s_bid       (blt_s_bid      ),
+    .s_bresp     (blt_s_bresp    ),
+    .s_bvalid    (blt_s_bvalid   ),
+    .s_bready    (blt_s_bready   ),
+    .s_arid      (blt_s_arid     ),
+    .s_araddr    (blt_s_araddr   ),
+    .s_arlen     (blt_s_arlen    ),
+    .s_arsize    (blt_s_arsize   ),
+    .s_arburst   (blt_s_arburst  ),
+    .s_arlock    (blt_s_arlock   ),
+    .s_arcache   (blt_s_arcache  ),
+    .s_arprot    (blt_s_arprot   ),
+    .s_arvalid   (blt_s_arvalid  ),
+    .s_arready   (blt_s_arready  ),
+    .s_rid       (blt_s_rid      ),
+    .s_rdata     (blt_s_rdata    ),
+    .s_rresp     (blt_s_rresp    ),
+    .s_rlast     (blt_s_rlast    ),
+    .s_rvalid    (blt_s_rvalid   ),
+    .s_rready    (blt_s_rready   ),
+
+    .m_awid      (blt_m_awid     ),
+    .m_awaddr    (blt_m_awaddr   ),
+    .m_awlen     (blt_m_awlen    ),
+    .m_awsize    (blt_m_awsize   ),
+    .m_awburst   (blt_m_awburst  ),
+    .m_awlock    (blt_m_awlock   ),
+    .m_awcache   (blt_m_awcache  ),
+    .m_awprot    (blt_m_awprot   ),
+    .m_awvalid   (blt_m_awvalid  ),
+    .m_awready   (blt_m_awready  ),
+    .m_wid       (blt_m_wid      ),
+    .m_wdata     (blt_m_wdata    ),
+    .m_wstrb     (blt_m_wstrb    ),
+    .m_wlast     (blt_m_wlast    ),
+    .m_wvalid    (blt_m_wvalid   ),
+    .m_wready    (blt_m_wready   ),
+    .m_bid       (blt_m_bid      ),
+    .m_bresp     (blt_m_bresp    ),
+    .m_bvalid    (blt_m_bvalid   ),
+    .m_bready    (blt_m_bready   ),
+    .m_arid      (blt_m_arid     ),
+    .m_araddr    (blt_m_araddr   ),
+    .m_arlen     (blt_m_arlen    ),
+    .m_arsize    (blt_m_arsize   ),
+    .m_arburst   (blt_m_arburst  ),
+    .m_arlock    (blt_m_arlock   ),
+    .m_arcache   (blt_m_arcache  ),
+    .m_arprot    (blt_m_arprot   ),
+    .m_arvalid   (blt_m_arvalid  ),
+    .m_arready   (blt_m_arready  ),
+    .m_rid       (blt_m_rid      ),
+    .m_rdata     (blt_m_rdata    ),
+    .m_rresp     (blt_m_rresp    ),
+    .m_rlast     (blt_m_rlast    ),
+    .m_rvalid    (blt_m_rvalid   ),
+    .m_rready    (blt_m_rready   ),
+
+    .irq         (blt_irq        )
+);
+
+
+// USB AXI CDC: 33MHz aclk -> 60MHz usb_clk
+axi_clock_converter_0 USB_AXI_CLK_CONVERTER (
+    .s_axi_awid       (usb_s_awid[3:0]       ),
+    .s_axi_awaddr     (usb_s_awaddr          ),
+    .s_axi_awlen      (usb_s_awlen           ),
+    .s_axi_awsize     (usb_s_awsize          ),
+    .s_axi_awburst    (usb_s_awburst         ),
+    .s_axi_awlock     (usb_s_awlock          ),
+    .s_axi_awcache    (usb_s_awcache         ),
+    .s_axi_awprot     (usb_s_awprot          ),
+    .s_axi_awqos      (4'b0                  ),
+    .s_axi_awvalid    (usb_s_awvalid         ),
+    .s_axi_awready    (usb_s_awready         ),
+    .s_axi_wid        (usb_s_wid[3:0]        ),
+    .s_axi_wdata      (usb_s_wdata           ),
+    .s_axi_wstrb      (usb_s_wstrb           ),
+    .s_axi_wlast      (usb_s_wlast           ),
+    .s_axi_wvalid     (usb_s_wvalid          ),
+    .s_axi_wready     (usb_s_wready          ),
+    .s_axi_bid        (usb_s_bid[3:0]        ),
+    .s_axi_bresp      (usb_s_bresp           ),
+    .s_axi_bvalid     (usb_s_bvalid          ),
+    .s_axi_bready     (usb_s_bready          ),
+    .s_axi_arid       (usb_s_arid[3:0]       ),
+    .s_axi_araddr     (usb_s_araddr          ),
+    .s_axi_arlen      (usb_s_arlen           ),
+    .s_axi_arsize     (usb_s_arsize          ),
+    .s_axi_arburst    (usb_s_arburst         ),
+    .s_axi_arlock     (usb_s_arlock          ),
+    .s_axi_arcache    (usb_s_arcache         ),
+    .s_axi_arprot     (usb_s_arprot          ),
+    .s_axi_arqos      (4'b0                  ),
+    .s_axi_arvalid    (usb_s_arvalid         ),
+    .s_axi_arready    (usb_s_arready         ),
+    .s_axi_rid        (usb_s_rid[3:0]        ),
+    .s_axi_rdata      (usb_s_rdata           ),
+    .s_axi_rresp      (usb_s_rresp           ),
+    .s_axi_rlast      (usb_s_rlast           ),
+    .s_axi_rvalid     (usb_s_rvalid          ),
+    .s_axi_rready     (usb_s_rready          ),
+    .s_axi_aclk       (aclk                  ),
+    .s_axi_aresetn    (aresetn               ),
+    .m_axi_awid       (                      ),
+    .m_axi_awaddr     (usb_cfg_awaddr        ),
+    .m_axi_awlen      (                      ),
+    .m_axi_awsize     (                      ),
+    .m_axi_awburst    (                      ),
+    .m_axi_awlock     (                      ),
+    .m_axi_awcache    (                      ),
+    .m_axi_awprot     (                      ),
+    .m_axi_awqos      (                      ),
+    .m_axi_awvalid    (usb_cfg_awvalid       ),
+    .m_axi_awready    (usb_cfg_awready       ),
+    .m_axi_wid        (                      ),
+    .m_axi_wdata      (usb_cfg_wdata         ),
+    .m_axi_wstrb      (usb_cfg_wstrb         ),
+    .m_axi_wlast      (                      ),
+    .m_axi_wvalid     (usb_cfg_wvalid        ),
+    .m_axi_wready     (usb_cfg_wready        ),
+    .m_axi_bid        (4'b0                  ),
+    .m_axi_bresp      (2'b0                  ),
+    .m_axi_bvalid     (usb_cfg_bvalid        ),
+    .m_axi_bready     (usb_cfg_bready        ),
+    .m_axi_arid       (                      ),
+    .m_axi_araddr     (usb_cfg_araddr        ),
+    .m_axi_arlen      (                      ),
+    .m_axi_arsize     (                      ),
+    .m_axi_arburst    (                      ),
+    .m_axi_arlock     (                      ),
+    .m_axi_arcache    (                      ),
+    .m_axi_arprot     (                      ),
+    .m_axi_arqos      (                      ),
+    .m_axi_arvalid    (usb_cfg_arvalid       ),
+    .m_axi_arready    (usb_cfg_arready       ),
+    .m_axi_rid        (4'b0                  ),
+    .m_axi_rdata      (usb_cfg_rdata         ),
+    .m_axi_rresp      (usb_cfg_rresp         ),
+    .m_axi_rlast      (1'b1                  ),
+    .m_axi_rvalid     (usb_cfg_rvalid        ),
+    .m_axi_rready     (usb_cfg_rready        ),
+    .m_axi_aclk       (usb_clk               ),
+    .m_axi_aresetn    (usb_aresetn      )
+);
+//USB Host (USB3500 UTMI)
+usb_host_wrapper #(.USB_CLK_FREQ(60000000)) USB_HOST (
+    .clk_i              (usb_clk         ),
+    .rst_i              (~usb_aresetn        ),
+    .cfg_awvalid_i      (usb_cfg_awvalid   ),
+    .cfg_awaddr_i       (usb_cfg_awaddr    ),
+    .cfg_wvalid_i       (usb_cfg_wvalid    ),
+    .cfg_wdata_i        (usb_cfg_wdata     ),
+    .cfg_wstrb_i        (usb_cfg_wstrb     ),
+    .cfg_bready_i       (usb_cfg_bready    ),
+    .cfg_arvalid_i      (usb_cfg_arvalid   ),
+    .cfg_araddr_i       (usb_cfg_araddr    ),
+    .cfg_rready_i       (usb_cfg_rready    ),
+    .cfg_awready_o      (usb_cfg_awready   ),
+    .cfg_wready_o       (usb_cfg_wready    ),
+    .cfg_bvalid_o       (usb_cfg_bvalid    ),
+    .cfg_bresp_o        (usb_cfg_bresp     ),
+    .cfg_arready_o      (usb_cfg_arready   ),
+    .cfg_rvalid_o       (usb_cfg_rvalid    ),
+    .cfg_rdata_o        (usb_cfg_rdata     ),
+    .cfg_rresp_o        (usb_cfg_rresp     ),
+    .intr_o             (usb_intr        ),
+    .utmi_data          (usb_data        ),
+    .utmi_txvalid_o     (usb_txvalid     ),
+    .utmi_txready_i     (usb_txready     ),
+    .utmi_rxvalid_i     (usb_rxvalid     ),
+    .utmi_rxactive_i    (usb_rxactive    ),
+    .utmi_rxerror_i     (usb_rxerror     ),
+    .utmi_linestate_i   (usb_linestate   ),
+    .utmi_op_mode_o     (usb_op_mode     ),
+    .utmi_xcvrselect_o  (usb_xcvrselect  ),
+    .utmi_termselect_o  (usb_termselect  ),
+    .utmi_dppulldown_o  (usb_dppulldown  ),
+    .utmi_dmpulldown_o  (usb_dmpulldown  ),
+    .phy_rst_n_o        (usb_rst_n       )
 );
 
 //SPI
@@ -1341,7 +1968,9 @@ confreg CONFREG(
 .switch            (switch      ),
 .btn_key_col       (btn_key_col ),
 .btn_key_row       (btn_key_row ),
-.btn_step          (btn_step    )
+.btn_step          (btn_step    ),
+    .ps2_clk           (ps2_clk     ),
+    .ps2_data          (ps2_data    )
 );
 
 //MAC top
@@ -1476,6 +2105,58 @@ assign c1_sys_clk_i      = clk;
 assign c1_sys_rst_i      = resetn;
 assign aclk              = uncore_clk;
 //assign aclk              = c1_clk0;
+
+// VGA pixel enable: pulse every 4th 100MHz clock
+assign pixel_en = (pixel_cnt == 2'd0);
+always @(posedge clk or negedge resetn) begin
+    if (!resetn)
+        pixel_cnt <= 2'd0;
+    else
+        pixel_cnt <= pixel_cnt + 2'd1;
+end
+
+// frame_start CDC: 100MHz pulse -> 33MHz aclk pulse (toggle synchronizer)
+always @(posedge clk or negedge resetn) begin
+    if (!resetn)
+        frame_start_toggle <= 1'b0;
+    else if (vga_frame_start)
+        frame_start_toggle <= ~frame_start_toggle;
+end
+
+always @(posedge aclk or negedge aresetn) begin
+    if (!aresetn) begin
+        frame_start_axi_s1 <= 1'b0;
+        frame_start_axi_s2 <= 1'b0;
+        frame_start_axi_s3 <= 1'b0;
+    end
+    else begin
+        frame_start_axi_s1 <= frame_start_toggle;
+        frame_start_axi_s2 <= frame_start_axi_s1;
+        frame_start_axi_s3 <= frame_start_axi_s2;
+    end
+end
+
+assign vga_frame_start_axi = frame_start_axi_s2 ^ frame_start_axi_s3;
+
+// CDC: VGA config registers (33MHz) -> VGA/DMA (100MHz)
+always @(posedge clk or negedge resetn) begin
+    if (!resetn) begin
+        vga_fb_addr_sync1   <= 32'h0600_0000;
+        vga_fb_addr_sync2   <= 32'h0600_0000;
+        vga_fb_stride_sync1 <= 32'd1280;
+        vga_fb_stride_sync2 <= 32'd1280;
+        vga_ctrl_sync1      <= 32'd0;
+        vga_ctrl_sync2      <= 32'd0;
+    end
+    else begin
+        vga_fb_addr_sync1   <= vga_fb_addr;
+        vga_fb_addr_sync2   <= vga_fb_addr_sync1;
+        vga_fb_stride_sync1 <= vga_fb_stride;
+        vga_fb_stride_sync2 <= vga_fb_stride_sync1;
+        vga_ctrl_sync1      <= vga_ctrl_word;
+        vga_ctrl_sync2      <= vga_ctrl_sync1;
+    end
+end
 // Reset to the AXI shim
 reg c1_calib_done_0;
 reg c1_calib_done_1;
@@ -1620,6 +2301,86 @@ axi_interconnect_0 mig_axi_interconnect (
     .S02_AXI_RLAST        (dma0_rlast          ),
     .S02_AXI_RVALID       (dma0_rvalid         ),
     .S02_AXI_RREADY       (dma0_rready         ),
+
+    .S03_AXI_ARESET_OUT_N (                    ),
+    .S03_AXI_ACLK         (clk                 ),
+    .S03_AXI_AWID         (4'b0                ),
+    .S03_AXI_AWADDR       (32'b0               ),
+    .S03_AXI_AWLEN        (8'b0                ),
+    .S03_AXI_AWSIZE       (3'b0                ),
+    .S03_AXI_AWBURST      (2'b0                ),
+    .S03_AXI_AWLOCK       (1'b0                ),
+    .S03_AXI_AWCACHE      (4'b0                ),
+    .S03_AXI_AWPROT       (3'b0                ),
+    .S03_AXI_AWQOS        (4'b0                ),
+    .S03_AXI_AWVALID      (1'b0                ),
+    .S03_AXI_AWREADY      (                    ),
+    .S03_AXI_WDATA        (32'b0               ),
+    .S03_AXI_WSTRB        (4'b0                ),
+    .S03_AXI_WLAST        (1'b0                ),
+    .S03_AXI_WVALID       (1'b0                ),
+    .S03_AXI_WREADY       (                    ),
+    .S03_AXI_BID          (                    ),
+    .S03_AXI_BRESP        (                    ),
+    .S03_AXI_BVALID       (                    ),
+    .S03_AXI_BREADY       (1'b0                ),
+    .S03_AXI_ARID         (vga_dma_arid        ),
+    .S03_AXI_ARADDR       (vga_dma_araddr      ),
+    .S03_AXI_ARLEN        (vga_dma_arlen       ),
+    .S03_AXI_ARSIZE       (vga_dma_arsize      ),
+    .S03_AXI_ARBURST      (vga_dma_arburst     ),
+    .S03_AXI_ARLOCK       (vga_dma_arlock[0:0] ),
+    .S03_AXI_ARCACHE      (vga_dma_arcache     ),
+    .S03_AXI_ARPROT       (vga_dma_arprot      ),
+    .S03_AXI_ARQOS        (4'b0                ),
+    .S03_AXI_ARVALID      (vga_dma_arvalid     ),
+    .S03_AXI_ARREADY      (vga_dma_arready     ),
+    .S03_AXI_RID          (vga_dma_rid         ),
+    .S03_AXI_RDATA        (vga_dma_rdata       ),
+    .S03_AXI_RRESP        (vga_dma_rresp       ),
+    .S03_AXI_RLAST        (vga_dma_rlast       ),
+    .S03_AXI_RVALID       (vga_dma_rvalid      ),
+    .S03_AXI_RREADY       (vga_dma_rready      ),
+
+    .S04_AXI_ARESET_OUT_N (                    ),
+    .S04_AXI_ACLK         (aclk                ),
+    .S04_AXI_AWID         (blt_m_awid          ),
+    .S04_AXI_AWADDR       (blt_m_awaddr        ),
+    .S04_AXI_AWLEN        (blt_m_awlen         ),
+    .S04_AXI_AWSIZE       (blt_m_awsize        ),
+    .S04_AXI_AWBURST      (blt_m_awburst       ),
+    .S04_AXI_AWLOCK       (blt_m_awlock         ),
+    .S04_AXI_AWCACHE      (blt_m_awcache       ),
+    .S04_AXI_AWPROT       (blt_m_awprot        ),
+    .S04_AXI_AWQOS        (4'b0                ),
+    .S04_AXI_AWVALID      (blt_m_awvalid       ),
+    .S04_AXI_AWREADY      (blt_m_awready       ),
+    .S04_AXI_WDATA        (blt_m_wdata         ),
+    .S04_AXI_WSTRB        (blt_m_wstrb         ),
+    .S04_AXI_WLAST        (blt_m_wlast         ),
+    .S04_AXI_WVALID       (blt_m_wvalid        ),
+    .S04_AXI_WREADY       (blt_m_wready        ),
+    .S04_AXI_BID          (blt_m_bid           ),
+    .S04_AXI_BRESP        (blt_m_bresp         ),
+    .S04_AXI_BVALID       (blt_m_bvalid        ),
+    .S04_AXI_BREADY       (blt_m_bready        ),
+    .S04_AXI_ARID         (blt_m_arid          ),
+    .S04_AXI_ARADDR       (blt_m_araddr        ),
+    .S04_AXI_ARLEN        (blt_m_arlen         ),
+    .S04_AXI_ARSIZE       (blt_m_arsize        ),
+    .S04_AXI_ARBURST      (blt_m_arburst       ),
+    .S04_AXI_ARLOCK       (blt_m_arlock         ),
+    .S04_AXI_ARCACHE      (blt_m_arcache       ),
+    .S04_AXI_ARPROT       (blt_m_arprot        ),
+    .S04_AXI_ARQOS        (4'b0                ),
+    .S04_AXI_ARVALID      (blt_m_arvalid       ),
+    .S04_AXI_ARREADY      (blt_m_arready       ),
+    .S04_AXI_RID          (blt_m_rid           ),
+    .S04_AXI_RDATA        (blt_m_rdata         ),
+    .S04_AXI_RRESP        (blt_m_rresp         ),
+    .S04_AXI_RLAST        (blt_m_rlast         ),
+    .S04_AXI_RVALID       (blt_m_rvalid        ),
+    .S04_AXI_RREADY       (blt_m_rready        ),
 
     .M00_AXI_ARESET_OUT_N (ddr_aresetn         ),
     .M00_AXI_ACLK         (c1_clk0             ),
@@ -1879,6 +2640,51 @@ axi2apb_misc APB_DEV
 .nand_dat_oe        (nand_dat_oe      ),
 
 .nand_int           (nand_int         )
+);
+
+//VGA DMA
+vga_dma VGA_DMA (
+    .clk       (clk            ),
+    .rst_n     (resetn         ),
+    .fb_base   (vga_fb_addr_100),
+    .dma_en    (switch[0] | vga_ctrl_100[0]),
+    .frame_start (vga_frame_start),
+    .arid      (vga_dma_arid   ),
+    .araddr    (vga_dma_araddr ),
+    .arlen     (vga_dma_arlen  ),
+    .arsize    (vga_dma_arsize ),
+    .arburst   (vga_dma_arburst),
+    .arlock    (vga_dma_arlock ),
+    .arcache   (vga_dma_arcache),
+    .arprot    (vga_dma_arprot ),
+    .arvalid   (vga_dma_arvalid),
+    .arready   (vga_dma_arready),
+    .rid       (vga_dma_rid    ),
+    .rdata     (vga_dma_rdata  ),
+    .rresp     (vga_dma_rresp  ),
+    .rlast     (vga_dma_rlast  ),
+    .rvalid    (vga_dma_rvalid ),
+    .rready    (vga_dma_rready ),
+    .fb_data   (vga_fb_data    ),
+    .fb_valid  (vga_fb_valid   ),
+    .fb_rd_en  (vga_fb_rd_en   )
+);
+
+//VGA
+vga_ctrl VGA_CTRL (
+    .clk       (clk           ),
+    .rst_n     (resetn        ),
+    .pixel_en  (pixel_en      ),
+    .fb_mode   (switch[0] | vga_ctrl_100[0]),
+    .fb_data   (vga_fb_data   ),
+    .fb_valid  (vga_fb_valid  ),
+    .fb_rd_en  (vga_fb_rd_en  ),
+    .frame_start (vga_frame_start),
+    .hsync     (vga_hsync     ),
+    .vsync     (vga_vsync     ),
+    .vga_r     (vga_r         ),
+    .vga_g     (vga_g         ),
+    .vga_b     (vga_b         )
 );
 endmodule
 

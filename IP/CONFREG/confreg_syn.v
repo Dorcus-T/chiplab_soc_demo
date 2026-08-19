@@ -40,6 +40,8 @@ THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 `define BTN_STEP_ADDR  16'hf028   //32'h1fd0_f028
 `define FREQ_ADDR      16'hf030   //32'h1fd0_f030
 `define TIMER_ADDR     16'he000   //32'h1fd0_e000 
+`define PS2_DATA_ADDR   16'hf040   //32'h1fd0_f040
+`define PS2_STATUS_ADDR 16'hf044   //32'h1fd0_f044 
 module confreg(
     aclk,
     aresetn,
@@ -102,7 +104,9 @@ module confreg(
     switch,
     btn_key_col,
     btn_key_row,
-    btn_step
+    btn_step,
+    ps2_clk,
+    ps2_data
 );
     input           aclk;
     input           aresetn;
@@ -166,6 +170,8 @@ module confreg(
     output     [3 :0] btn_key_col;
     input      [3 :0] btn_key_row;
     input      [1 :0] btn_step;
+    inout             ps2_clk;
+    inout             ps2_data;
 
 //
 reg  [31:0] led_data;
@@ -281,6 +287,8 @@ wire [31:0] rdata_d = buf_addr[15:2] == 14'd0 ? cr00 :
                       buf_addr[15:0] == `SWITCH_ADDR    ? switch_data    :
                       buf_addr[15:0] == `BTN_KEY_ADDR   ? btn_key_data   :
                       buf_addr[15:0] == `BTN_STEP_ADDR  ? btn_step_data  :
+                      buf_addr[15:0] == `PS2_DATA_ADDR  ? ps2_data_out   :
+                      buf_addr[15:0] == `PS2_STATUS_ADDR ? ps2_status_data :
                       buf_addr[15:0] == `TIMER_ADDR     ? timer          : 
                       buf_addr[15:0] == `FREQ_ADDR      ? `FREQ          : 32'd0;
 
@@ -692,5 +700,222 @@ begin
         endcase
     end
 end
+//----------------------------{ps2 keyboard}begin--------------------------//
+// PS/2 host TX: open-drain drive
+reg  ps2_clk_oe;
+reg  ps2_clk_o;
+reg  ps2_data_oe;
+reg  ps2_data_o;
+
+assign ps2_clk  = ps2_clk_oe  ? ps2_clk_o  : 1'bz;
+assign ps2_data = ps2_data_oe ? ps2_data_o : 1'bz;
+
+localparam PS2_TX_IDLE    = 3'd0;
+localparam PS2_TX_INHIBIT = 3'd1;
+localparam PS2_TX_START   = 3'd2;
+localparam PS2_TX_DATA    = 3'd3;
+localparam PS2_TX_DONE    = 3'd4;
+
+reg  [2:0]  ps2_tx_state;
+reg  [15:0] ps2_tx_timer;
+reg  [7:0]  ps2_tx_byte;
+reg  [3:0]  ps2_tx_bit;
+reg  [1:0]  ps2_tx_cmd_idx;
+reg         ps2_tx_init_done;
+reg  [1:0]  ps2_tx_retry_cnt;
+reg  [19:0] ps2_tx_wait_cnt;
+reg  [7:0]  ps2_tx_cmds [0:1];
+wire        ps2_tx_active = (ps2_tx_state != PS2_TX_IDLE);
+
+reg  [1:0] ps2_clk_sync;
+reg  [1:0] ps2_data_sync;
+wire       ps2_clk_ris = ps2_clk_sync[0] & ~ps2_clk_sync[1];
+wire       ps2_clk_fal = ps2_clk_sync[1] & ~ps2_clk_sync[0];
+
+always @(posedge aclk) begin
+    if (~aresetn) begin
+        ps2_clk_sync  <= 2'b11;
+        ps2_data_sync <= 2'b11;
+    end else begin
+        ps2_clk_sync  <= {ps2_clk_sync[0], ps2_clk};
+        ps2_data_sync <= {ps2_data_sync[0], ps2_data};
+    end
+end
+
+// PS/2 host TX: 键盘产生时钟，发送 0xFF(Reset) -> 0xF4(Enable)
+// 注意：START 释放时钟后，第一个下降沿是起始位，不发送数据位
+always @(posedge aclk or negedge aresetn) begin
+    if (~aresetn) begin
+        ps2_tx_state   <= PS2_TX_IDLE;
+        ps2_tx_timer   <= 16'd0;
+        ps2_tx_byte    <= 8'hFF;
+        ps2_tx_bit     <= 4'd0;
+        ps2_tx_cmd_idx <= 2'd0;
+        ps2_tx_init_done <= 1'b0;
+        ps2_tx_retry_cnt <= 2'd0;
+        ps2_tx_wait_cnt  <= 20'd0;
+        ps2_tx_cmds[0] <= 8'hFF;
+        ps2_tx_cmds[1] <= 8'hF4;
+        ps2_clk_oe     <= 1'b0;
+        ps2_clk_o      <= 1'b0;
+        ps2_data_oe    <= 1'b0;
+        ps2_data_o     <= 1'b1;
+    end else begin
+        case (ps2_tx_state)
+            PS2_TX_IDLE: begin
+                ps2_clk_oe  <= 1'b0;
+                ps2_data_oe <= 1'b0;
+                if (ps2_tx_init_done) begin
+                    // 初始化已完成：只接收，不再循环发送 Reset/Enable
+                    ps2_tx_timer <= 16'd0;
+                end else if (ps2_tx_retry_cnt >= 2'd3) begin
+                    // 多次重试仍无键盘响应：停止 TX，避免卡死总线
+                    ps2_tx_init_done <= 1'b1;
+                    ps2_tx_timer <= 16'd0;
+                end else if (ps2_tx_timer == 16'd2000) begin
+                    ps2_tx_timer <= 16'd0;
+                    ps2_tx_state <= PS2_TX_INHIBIT;
+                end else begin
+                    ps2_tx_timer <= ps2_tx_timer + 1'b1;
+                end
+            end
+            PS2_TX_INHIBIT: begin
+                // 拉低 CLK >= 100us，请求发送
+                ps2_clk_oe  <= 1'b1;
+                ps2_clk_o   <= 1'b0;
+                ps2_data_oe <= 1'b0;
+                if (ps2_tx_timer == 16'd4000) begin
+                    ps2_tx_timer <= 16'd0;
+                    ps2_tx_state <= PS2_TX_START;
+                end else begin
+                    ps2_tx_timer <= ps2_tx_timer + 1'b1;
+                end
+            end
+            PS2_TX_START: begin
+                // 释放时钟，拉低数据 = 起始位
+                ps2_clk_oe  <= 1'b0;
+                ps2_data_oe <= 1'b1;
+                ps2_data_o  <= 1'b0;
+                ps2_tx_bit  <= 4'd0;
+                ps2_tx_wait_cnt <= 20'd0;
+                ps2_tx_state <= PS2_TX_DATA;
+            end
+            PS2_TX_DATA: begin
+                ps2_tx_wait_cnt <= ps2_tx_wait_cnt + 1'b1;
+                if (ps2_clk_fal) begin
+                    ps2_tx_wait_cnt <= 20'd0;
+                    if (ps2_tx_bit == 4'd0) begin
+                        // 起始位下降沿：保持数据低，不发送数据
+                        ps2_tx_bit <= 4'd1;
+                    end else if (ps2_tx_bit <= 4'd8) begin
+                        ps2_data_o <= ps2_tx_byte[ps2_tx_bit - 4'd1];
+                        ps2_tx_bit <= ps2_tx_bit + 4'd1;
+                    end else if (ps2_tx_bit == 4'd9) begin
+                        ps2_data_o <= ~^ps2_tx_byte; // 奇校验
+                        ps2_tx_bit <= ps2_tx_bit + 4'd1;
+                    end else if (ps2_tx_bit == 4'd10) begin
+                        ps2_data_o <= 1'b1;          // 停止位
+                        ps2_tx_bit <= ps2_tx_bit + 4'd1;
+                    end else begin
+                        ps2_data_oe <= 1'b0;
+                        ps2_tx_state <= PS2_TX_DONE;
+                    end
+                end else if (ps2_tx_wait_cnt == 20'd500000) begin
+                    // 键盘无响应超时：释放总线，计数重试
+                    ps2_tx_wait_cnt  <= 20'd0;
+                    ps2_tx_retry_cnt <= ps2_tx_retry_cnt + 1'b1;
+                    ps2_clk_oe       <= 1'b0;
+                    ps2_data_oe      <= 1'b0;
+                    ps2_tx_state     <= PS2_TX_IDLE;
+                end
+            end
+            PS2_TX_DONE: begin
+                ps2_clk_oe  <= 1'b0;
+                ps2_data_oe <= 1'b0;
+                if (ps2_tx_timer == 16'd1000) begin
+                    ps2_tx_timer <= 16'd0;
+                    if (ps2_tx_cmd_idx == 2'd0) begin
+                        ps2_tx_cmd_idx <= 2'd1;
+                        ps2_tx_byte    <= ps2_tx_cmds[1];
+                        ps2_tx_state   <= PS2_TX_INHIBIT;
+                    end else begin
+                        ps2_tx_cmd_idx <= 2'd0;
+                        ps2_tx_byte    <= ps2_tx_cmds[0];
+                        ps2_tx_init_done <= 1'b1;
+                        ps2_tx_state   <= PS2_TX_IDLE;
+                    end
+                end else begin
+                    ps2_tx_timer <= ps2_tx_timer + 1'b1;
+                end
+            end
+            default: ps2_tx_state <= PS2_TX_IDLE;
+        endcase
+    end
+end
+
+reg  [3:0] ps2_bit_cnt;
+reg  [7:0] ps2_data_buf;
+reg        ps2_parity;
+reg        ps2_rx_valid;
+
+reg  [7:0] ps2_fifo_data [0:15];
+reg  [3:0] ps2_fifo_head;
+reg  [3:0] ps2_fifo_tail;
+reg  [4:0] ps2_fifo_cnt;
+wire       ps2_fifo_empty = (ps2_fifo_cnt == 5'd0);
+wire       ps2_fifo_full  = (ps2_fifo_cnt == 5'd16);
+wire [7:0] ps2_fifo_out   = ps2_fifo_data[ps2_fifo_head];
+wire [31:0] ps2_data_out  = {24'd0, ps2_fifo_out};
+wire [31:0] ps2_status_data = {23'd0, ps2_fifo_cnt, 2'b0, ps2_fifo_full, ~ps2_fifo_empty};
+wire        ps2_data_read = r_retire && (buf_addr[15:0] == `PS2_DATA_ADDR);
+
+always @(posedge aclk) begin
+    if (~aresetn) begin
+        ps2_bit_cnt  <= 4'd0;
+        ps2_data_buf <= 8'd0;
+        ps2_parity   <= 1'b0;
+        ps2_rx_valid <= 1'b0;
+    end else begin
+        ps2_rx_valid <= 1'b0;
+        if (!ps2_tx_active && ps2_clk_ris) begin
+            if (ps2_bit_cnt == 4'd0) begin
+                if (~ps2_data_sync[0])
+                    ps2_bit_cnt <= 4'd1;
+            end else if (ps2_bit_cnt <= 4'd8) begin
+                ps2_data_buf[ps2_bit_cnt - 4'd1] <= ps2_data_sync[0];
+                ps2_bit_cnt <= ps2_bit_cnt + 4'd1;
+            end else if (ps2_bit_cnt == 4'd9) begin
+                ps2_parity <= ps2_data_sync[0];
+                ps2_bit_cnt <= ps2_bit_cnt + 4'd1;
+            end else begin
+                if (ps2_data_sync[0] && (^ps2_data_buf ^ ps2_parity))
+                    ps2_rx_valid <= 1'b1;
+                ps2_bit_cnt <= 4'd0;
+            end
+        end
+    end
+end
+
+always @(posedge aclk) begin
+    if (~aresetn) begin
+        ps2_fifo_head <= 4'd0;
+        ps2_fifo_tail <= 4'd0;
+        ps2_fifo_cnt  <= 4'd0;
+    end else begin
+        if (ps2_rx_valid && !ps2_fifo_full) begin
+            ps2_fifo_data[ps2_fifo_tail] <= ps2_data_buf;
+            ps2_fifo_tail <= ps2_fifo_tail + 4'd1;
+        end
+        if (ps2_data_read && !ps2_fifo_empty) begin
+            ps2_fifo_head <= ps2_fifo_head + 4'd1;
+        end
+        if (ps2_rx_valid && !ps2_fifo_full && !ps2_data_read)
+            ps2_fifo_cnt <= ps2_fifo_cnt + 5'd1;
+        else if (ps2_data_read && !ps2_fifo_empty && !ps2_rx_valid)
+            ps2_fifo_cnt <= ps2_fifo_cnt - 5'd1;
+    end
+end
+//----------------------------{ps2 keyboard}end----------------------------//
+
 //----------------------------{digital number}end------------------------//
 endmodule
