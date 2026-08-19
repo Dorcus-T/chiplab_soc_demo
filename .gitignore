@@ -54,7 +54,6 @@ fpga/**/system_run.cache/
 fpga/**/system_run.hw/
 fpga/**/system_run.ip_user_files/
 fpga/**/system_run.runs/
-fpga/**/system_run.srcs/
 fpga/**/synth_1/
 
 # Xilinx IP output products (regenerate from .xci)

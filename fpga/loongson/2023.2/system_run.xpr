@@ -87,7 +87,7 @@
   <FileSets Version="1" Minor="32">
     <FileSet Name="sources_1" Type="DesignSrcs" RelSrcDir="$PSRCDIR/sources_1" RelGenDir="$PGENDIR/sources_1">
       <Filter Type="Srcs"/>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/alu.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/alu.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
@@ -164,21 +164,21 @@
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/mycpu.h">
+      <File Path="$PPRDIR/../../../IP/myCPU/mycpu.h">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="simulation"/>
           <Attr Name="IsVisible" Val="1"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/branch_predict.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/branch_predict.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/cache_axi_bridge.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/cache_axi_bridge.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
@@ -203,14 +203,14 @@
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/csr.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/csr.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/dcache.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/dcache.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
@@ -235,28 +235,28 @@
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/decoder_2_4.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/decoder_2_4.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/decoder_4_16.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/decoder_4_16.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/decoder_5_32.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/decoder_5_32.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/decoder_6_64.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/decoder_6_64.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
@@ -290,7 +290,7 @@
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/ex_stage.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/ex_stage.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
@@ -306,28 +306,28 @@
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/icache.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/icache.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/id_stage.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/id_stage.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/if_stage.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/if_stage.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/linectrl.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/linectrl.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
@@ -388,42 +388,42 @@
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/mem_stage.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/mem_stage.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/mmu.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/mmu.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/mycpu_top.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/mycpu_top.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/mydiv.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/mydiv.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/mydivu.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/mydivu.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/mymul.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/mymul.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
@@ -448,7 +448,7 @@
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/pre_mem_stage.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/pre_mem_stage.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
@@ -473,7 +473,7 @@
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/regfile.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/regfile.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
@@ -507,7 +507,7 @@
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/sp_ram.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/sp_ram.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
@@ -532,14 +532,14 @@
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/timer_64bit.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/timer_64bit.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/tlb.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/tlb.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
@@ -697,7 +697,7 @@
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
-      <File Path="Z:/home/dorcus_t/chiplab/IP/myCPU/wb_stage.v">
+      <File Path="$PPRDIR/../../../IP/myCPU/wb_stage.v">
         <FileInfo>
           <Attr Name="UsedIn" Val="synthesis"/>
           <Attr Name="UsedIn" Val="implementation"/>
